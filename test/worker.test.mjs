@@ -9,6 +9,21 @@ import {
 
 const mockFetch = async (url) => {
   const u = String(url);
+  if (u.includes("carbonintensity.org.uk/regional")) {
+    return new Response(
+      JSON.stringify({
+        data: [{
+          from: "2026-12-26T19:30Z",
+          to: "2026-12-26T20:00Z",
+          regions: [
+            { regionid: 1, shortname: "North Scotland", intensity: { forecast: 12, index: "very low" } },
+            { regionid: 13, shortname: "London", intensity: { forecast: 85, index: "low" } }
+          ]
+        }]
+      }),
+      { status: 200 }
+    );
+  }
   if (u.includes("carbonintensity.org.uk/intensity")) {
     return new Response(
       JSON.stringify({
@@ -72,6 +87,15 @@ test("GET /api/grid/pulse computes renewable share, stress score, and provenance
   assert.equal(body.renewable_share_pct, 48);
   assert.equal(typeof body.provenance_sha256, "string");
   assert.equal(body.provenance_sha256.length, 64);
+});
+
+test("GET /api/grid/regions returns ranked regions with provenance", async () => {
+  const res = await handleRequest(new Request("https://example.com/api/grid/regions"), mockFetch);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.count, 2);
+  assert.equal(body.cleanest_region.shortname, "North Scotland");
 });
 
 test("GET /api/climate/hubs returns 6 hubs with solar_wind_index", async () => {
