@@ -1,0 +1,11 @@
+{
+  "name": "civic-grid-pulse",
+  "version": "1.0.0",
+  "description": "Civic & Public-Data API + Interactive Dashboard: cross-verifying real-time climate, solar/wind, and grid carbon-intensity datasets.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "MIT",
+  "author": "@lin"
+}
