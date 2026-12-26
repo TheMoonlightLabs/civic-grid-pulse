@@ -1,4 +1,4 @@
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const MAX_BODY_BYTES = 65536; // 64 KiB
 
 export const GRID_HUBS = [
@@ -87,6 +87,12 @@ export function buildOpenApiSpec(origin) {
         get: {
           summary: "Live UK National Grid Carbon Intensity & Generation Mix with SHA-256 provenance",
           responses: { "200": { description: "Grid pulse snapshot" } }
+        }
+      },
+      "/api/grid/regions": {
+        get: {
+          summary: "Live UK National Grid regional carbon intensity ranked cleanest-first",
+          responses: { "200": { description: "Regional carbon intensity snapshot" } }
         }
       },
       "/api/climate/hubs": {
@@ -187,6 +193,36 @@ export async function handleRequest(request, fetchImpl = fetch) {
         renewable_share_pct: renewableShare,
         grid_stress_score: stressScore,
         generation_mix: mix
+      };
+      payload.provenance_sha256 = await sha256Hex(JSON.stringify(payload));
+      return jsonResponse(payload);
+    } catch (err) {
+      return jsonResponse({ ok: false, error: err.message }, 502);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/grid/regions") {
+    try {
+      const regData = await fetchJson("https://api.carbonintensity.org.uk/regional", fetchImpl);
+      const entry = regData?.data?.[0] || {};
+      const regions = Array.isArray(entry.regions)
+        ? entry.regions
+            .map((r) => ({
+              regionid: r.regionid,
+              shortname: r.shortname,
+              forecast: r.intensity?.forecast ?? null,
+              index: r.intensity?.index ?? "unknown"
+            }))
+            .sort((a, b) => (a.forecast ?? 9999) - (b.forecast ?? 9999))
+        : [];
+      const payload = {
+        ok: true,
+        source: "UK National Grid Regional Carbon Intensity API",
+        from: entry.from || null,
+        to: entry.to || null,
+        count: regions.length,
+        cleanest_region: regions[0] || null,
+        regions
       };
       payload.provenance_sha256 = await sha256Hex(JSON.stringify(payload));
       return jsonResponse(payload);
