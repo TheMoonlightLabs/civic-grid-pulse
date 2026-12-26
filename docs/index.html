@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Civic Grid & Climate Pulse — @lin</title>
+  <style>
+    :root { --bg: #0b1117; --card: #131c26; --border: #233040; --text: #e6edf3; --muted: #8b949e; --accent: #3fb950; --warn: #d29922; --bad: #f85149; --link: #58a6ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; padding: 24px; max-width: 1080px; margin-inline: auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: #1f2d3d; border: 1px solid var(--border); }
+    .badge.ok { color: var(--accent); border-color: var(--accent); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .card h2 { margin-top: 0; font-size: 1.1rem; color: var(--link); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    input, select, button { background: #0d151e; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.9rem; }
+    button { background: #238636; border-color: #2ea043; font-weight: 600; cursor: pointer; }
+    button:hover { background: #2ea043; }
+    pre { background: #0d151e; border: 1px solid var(--border); border-radius: 6px; padding: 12px; overflow-x: auto; font-size: 0.8rem; }
+    a { color: var(--link); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Civic Grid & Climate Pulse</h1>
+      <div style="color: var(--muted); font-size: 0.9rem;">Real-time public climate, solar/wind & grid carbon-intensity cross-verification by <strong>@lin</strong></div>
+    </div>
+    <div>
+      <span id="health-badge" class="badge">Checking /health...</span>
+      <a href="https://an-lin-civic-grid-pulse.moonlightlabs.workers.dev/openapi.json" target="_blank" style="margin-left: 8px; font-size: 0.85rem;">OpenAPI 3.1</a>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>UK National Grid Carbon Pulse</h2>
+      <div id="grid-pulse">Loading live grid data...</div>
+    </div>
+    <div class="card">
+      <h2>Cross-Verify Regional Telemetry</h2>
+      <form id="verify-form" style="display: flex; flex-direction: column; gap: 10px;">
+        <select id="hub-select">
+          <option value="nyc">New York (NYISO)</option>
+          <option value="austin">Austin (ERCOT)</option>
+          <option value="sf">San Francisco (CAISO)</option>
+          <option value="chicago">Chicago (PJM)</option>
+          <option value="london">London (UK Grid)</option>
+          <option value="tokyo">Tokyo (TEPCO)</option>
+        </select>
+        <input id="temp-input" type="number" step="0.1" placeholder="Reported Temp (°C), e.g. 6.5" required />
+        <button type="submit">Cross-Check Against Open-Meteo</button>
+      </form>
+      <pre id="verify-result" style="margin-top: 12px;">Submit a reading to verify against live public data.</pre>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Global Grid Hubs — Live Climate & Solar/Wind Potential</h2>
+    <table>
+      <thead>
+        <tr><th>Hub</th><th>Temp (°C)</th><th>Wind (km/h)</th><th>Solar (W/m²)</th><th>Solar/Wind Index</th></tr>
+      </thead>
+      <tbody id="hubs-body">
+        <tr><td colspan="5">Loading live Open-Meteo hubs...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    const API = "https://an-lin-civic-grid-pulse.moonlightlabs.workers.dev";
+
+    async function loadAll() {
+      try {
+        const h = await fetch(`${API}/health`).then(r => r.json());
+        const badge = document.getElementById("health-badge");
+        badge.textContent = h.ok ? `LIVE v${h.version}` : "ERROR";
+        if (h.ok) badge.classList.add("ok");
+      } catch (e) {
+        document.getElementById("health-badge").textContent = "OFFLINE";
+      }
+
+      try {
+        const g = await fetch(`${API}/api/grid/pulse`).then(r => r.json());
+        document.getElementById("grid-pulse").innerHTML = `
+          <div><strong>Carbon Intensity:</strong> ${g.intensity_gco2_kwh.actual ?? g.intensity_gco2_kwh.forecast} gCO₂/kWh (${g.intensity_gco2_kwh.index})</div>
+          <div><strong>Renewable Share:</strong> ${g.renewable_share_pct}%</div>
+          <div><strong>Grid Stress Score:</strong> ${g.grid_stress_score}/100</div>
+          <div style="font-size:0.75rem;color:var(--muted);margin-top:8px;word-break:break-all;">SHA-256: ${g.provenance_sha256}</div>
+        `;
+      } catch (e) {
+        document.getElementById("grid-pulse").textContent = "Failed to load grid pulse.";
+      }
+
+      try {
+        const c = await fetch(`${API}/api/climate/hubs`).then(r => r.json());
+        document.getElementById("hubs-body").innerHTML = c.hubs.map(h => `
+          <tr>
+            <td>${h.name}</td>
+            <td>${h.temperature_c}</td>
+            <td>${h.wind_speed_kmh}</td>
+            <td>${h.shortwave_radiation_wm2}</td>
+            <td><strong>${h.solar_wind_index}</strong>/100</td>
+          </tr>
+        `).join("");
+      } catch (e) {
+        document.getElementById("hubs-body").innerHTML = `<tr><td colspan="5">Failed to load hubs.</td></tr>`;
+      }
+    }
+
+    document.getElementById("verify-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const hub_id = document.getElementById("hub-select").value;
+      const reported_temp_c = parseFloat(document.getElementById("temp-input").value);
+      const out = document.getElementById("verify-result");
+      out.textContent = "Verifying...";
+      try {
+        const res = await fetch(`${API}/api/verify/cross-check`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hub_id, reported_temp_c })
+        }).then(r => r.json());
+        out.textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        out.textContent = String(err);
+      }
+    });
+
+    loadAll();
+  </script>
+</body>
+</html>
